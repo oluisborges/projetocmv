@@ -2,8 +2,8 @@ import Link from "next/link";
 import { BackLink } from "@/components/back-link";
 import { BrandFooter } from "@/components/brand-footer";
 import { SubmitButton } from "@/components/submit-button";
-import { getActiveOrg, requireUser } from "@/lib/auth";
-import { signOut } from "../actions";
+import { getActiveMembership, getActiveOrg, requireUser } from "@/lib/auth";
+import { signOut, switchStore } from "../actions";
 import { CompanyForm, NameForm, PasswordForm } from "./settings-forms";
 
 export const metadata = { title: "Configurações" };
@@ -13,7 +13,7 @@ const ROLE: Record<string, string> = { owner: "dono", manager: "gerente", viewer
 export default async function SettingsPage() {
   const session = await requireUser();
   const active = await getActiveOrg();
-  const membership = session.memberships[0];
+  const membership = await getActiveMembership();
   const isOwner = membership?.role === "owner";
 
   if (active?.viewingAs) {
@@ -43,6 +43,33 @@ export default async function SettingsPage() {
         <h2 className={heading}>Você</h2>
         <NameForm defaultName={session.fullName ?? ""} />
       </section>
+
+      {session.memberships.length > 1 && membership ? (
+        <section className={section}>
+          <h2 className={heading}>Suas lojas</h2>
+          <p className="text-sm text-muted">Cada loja tem os próprios dados e números. Você pode trocar a qualquer hora, aqui ou pelo nome da loja no topo.</p>
+          <ul className="flex flex-col divide-y divide-border">
+            {session.memberships.map((m) => (
+              <li key={m.org.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold">{m.org.name}</span>
+                  <span className="block text-xs text-muted">{ROLE[m.role] ?? m.role}</span>
+                </span>
+                {m.org.id === membership.org.id ? (
+                  <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Em uso</span>
+                ) : (
+                  <form action={switchStore}>
+                    <input type="hidden" name="orgId" value={m.org.id} />
+                    <SubmitButton pendingLabel="Trocando…" className="h-11 shrink-0 rounded-xl border border-border bg-surface px-4 text-sm font-semibold">
+                      Usar esta
+                    </SubmitButton>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {membership ? (
         <section className={section}>

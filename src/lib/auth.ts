@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { STORE_COOKIE, pickMembership } from "@/lib/active-store";
 import { createClient } from "@/lib/supabase/server";
 
 export type Membership = { role: "owner" | "manager" | "viewer"; org: { id: string; name: string } };
@@ -32,7 +33,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
 
   const [{ data: profile }, { data: memberships }] = await Promise.all([
     supabase.from("profiles").select("full_name, is_platform_admin, staff_role, must_change_password, blocked_at").eq("id", user.id).maybeSingle(),
-    // Ordem fixa: se um dia houver mais de uma organização, a "ativa" é sempre a mais antiga.
+    // Ordem fixa: a pessoa pode ter várias lojas; sem escolha (cookie), a "ativa" é sempre a mais antiga.
     supabase.from("memberships").select("role, organizations(id, name)").eq("user_id", user.id).order("created_at"),
   ]);
 
@@ -65,7 +66,7 @@ export async function requireUser(): Promise<Session> {
 /** Cookie com a marmitaria que o admin Shogun escolheu "ver como". Só vale se a sessão for de admin (conferido a cada requisição). */
 export const VIEW_AS_COOKIE = "shogun_view_as";
 
-export type ActiveOrg = { orgId: string; orgName: string; canWrite: boolean; /** admin vendo como a marmitaria */ viewingAs: boolean };
+export type ActiveOrg = { orgId: string; orgName: string; canWrite: boolean; /** admin vendo como a marmitaria */ viewingAs: boolean; /** Papel da pessoa nesta loja (`null` quando é o admin Shogun vendo como). */ role: Membership["role"] | null };
 
 /**
  * Marmitaria em uso agora. Vem SEMPRE do servidor: da sessão (vínculo do usuário) ou, só para admin Shogun,
@@ -81,13 +82,21 @@ export const getActiveOrg = cache(async (): Promise<ActiveOrg | null> => {
       const supabase = await createClient();
       // Para o gestor o banco só devolve as marmitarias liberadas pelo admin (regra de acesso), então cookie forjado não abre outras.
       const { data: org } = await supabase.from("organizations").select("id, name").eq("id", wanted).maybeSingle();
-      if (org) return { orgId: org.id, orgName: org.name, canWrite: session.isPlatformAdmin, viewingAs: true };
+      if (org) return { orgId: org.id, orgName: org.name, canWrite: session.isPlatformAdmin, viewingAs: true, role: null };
     }
   }
 
-  const m = session.memberships[0];
-  return m ? { orgId: m.org.id, orgName: m.org.name, canWrite: m.role !== "viewer", viewingAs: false } : null;
+  // Loja em uso: a que a pessoa escolheu no topo (cookie), desde que seja uma das lojas dela; senão a mais antiga.
+  const m = pickMembership(session.memberships, (await cookies()).get(STORE_COOKIE)?.value);
+  return m ? { orgId: m.org.id, orgName: m.org.name, canWrite: m.role !== "viewer", viewingAs: false, role: m.role } : null;
 });
+
+/** O vínculo da pessoa com a loja em uso (papel e nome), ou `null` se não tiver loja (ex.: admin Shogun sem "ver como"). */
+export async function getActiveMembership(): Promise<Membership | null> {
+  const session = await getSession();
+  if (!session) return null;
+  return pickMembership(session.memberships, (await cookies()).get(STORE_COOKIE)?.value);
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

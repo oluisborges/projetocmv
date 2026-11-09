@@ -91,6 +91,13 @@ export default async function AdminPage() {
       email: users.get(m.user_id)?.email ?? "",
       role: m.role as UserRow["role"],
       blocked: blockedIds.has(m.user_id),
+      // Outras lojas da mesma pessoa (uma pessoa pode ter várias, cada uma com os próprios dados).
+      otherStores: (memberships ?? [])
+        .filter((o) => o.user_id === m.user_id && o.org_id !== org.id)
+        .flatMap((o) => {
+          const other = (orgs ?? []).find((x) => x.id === o.org_id);
+          return other ? [other.name as string] : [];
+        }),
     }));
     const menuRows: MenuConnectionRow[] = conns.map((c) => ({
       id: c.id as string,

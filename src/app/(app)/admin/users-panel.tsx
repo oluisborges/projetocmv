@@ -1,8 +1,8 @@
 import { Reveal } from "@/components/reveal";
-import { addMember, changeUserEmail, resetPassword, setUserBlocked } from "./actions";
+import { addMember, changeUserEmail, createStoreForUser, resetPassword, setUserBlocked } from "./actions";
 import { AdminForm, Field } from "./admin-form";
 
-export type UserRow = { id: string; name: string; email: string; role: "owner" | "manager" | "viewer"; blocked: boolean };
+export type UserRow = { id: string; name: string; email: string; role: "owner" | "manager" | "viewer"; blocked: boolean; /** Nomes das OUTRAS lojas em que esta pessoa também tem acesso. */ otherStores: string[] };
 
 const ROLE_LABEL: Record<UserRow["role"], string> = { owner: "Dono", manager: "Gerente", viewer: "Só leitura" };
 
@@ -21,6 +21,15 @@ export function UsersPanel({ orgId, users }: { orgId: string; users: UserRow[] }
               </span>
             </div>
             <p className="truncate text-sm text-muted">{u.email}</p>
+            {u.otherStores.length > 0 ? <p className="text-xs text-muted">Também tem acesso a: {u.otherStores.join(", ")}</p> : null}
+            <Reveal label="Criar outra loja para esta pessoa" openLabel="Cancelar">
+              <AdminForm action={createStoreForUser} submitLabel="Criar loja">
+                <input type="hidden" name="userId" value={u.id} />
+                <p className="text-sm text-muted">Cria uma empresa nova, com dados separados. A pessoa vira dona dela e troca de loja pelo nome no topo do app.</p>
+                <Field label="Nome da loja" name="orgName" />
+                <Field label="Nome da unidade (ex.: Matriz)" name="unitName" />
+              </AdminForm>
+            </Reveal>
             <Reveal label="Trocar e-mail" openLabel="Cancelar troca de e-mail">
               <AdminForm action={changeUserEmail} submitLabel="Salvar novo e-mail">
                 <input type="hidden" name="userId" value={u.id} />
