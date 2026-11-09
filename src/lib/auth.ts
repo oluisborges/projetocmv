@@ -34,7 +34,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
   const [{ data: profile }, { data: memberships }] = await Promise.all([
     supabase.from("profiles").select("full_name, is_platform_admin, staff_role, must_change_password, blocked_at").eq("id", user.id).maybeSingle(),
     // Ordem fixa: a pessoa pode ter várias lojas; sem escolha (cookie), a "ativa" é sempre a mais antiga.
-    supabase.from("memberships").select("role, organizations(id, name)").eq("user_id", user.id).order("created_at"),
+    supabase.from("memberships").select("role, organizations(id, name)").eq("user_id", user.id).order("created_at").order("org_id"),
   ]);
 
   return {
