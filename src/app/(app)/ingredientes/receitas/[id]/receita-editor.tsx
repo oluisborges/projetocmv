@@ -41,7 +41,17 @@ export function ReceitaEditor({ recipe, initialItems, ingredients, canWrite }: P
     return p === null ? null : toBaseQty(Number(p), unit).toNumber();
   }, [ready, unit]);
 
-  const perLabel = unit === "un" ? "Custo por unidade pronta" : unit === "ml" || unit === "l" ? "Custo por litro pronto" : "Custo por kg pronto";
+  // Aviso de unidade trocada (ex.: 3600 em "kg" em vez de "g"): rendimento absurdo para um lote de cozinha, ou muito fora do que entra.
+  const yieldWarning = useMemo(() => {
+    if (unit === "un" || readyGrams === null || readyGrams <= 0) return null;
+    const entering = items.reduce((sum, i) => sum + (byId.has(i.ingredientId) ? i.netQty : 0), 0);
+    const tooBig = readyGrams > 500_000 || (entering > 0 && readyGrams > entering * 10);
+    const tooSmall = entering > 0 && readyGrams < entering / 10;
+    if (!tooBig && !tooSmall) return null;
+    return `Confira a unidade: o lote usa cerca de ${formatNumber(entering / 1000, 2)} ${unit === "ml" || unit === "l" ? "L" : "kg"} de ingredientes e você informou que rende ${ready} ${unit === "l" ? "litros" : unit}. ${tooBig ? "Parece alto demais. Era para ser gramas (g) em vez de kg?" : "Parece baixo demais. Era para ser kg em vez de gramas (g)?"}`;
+  }, [unit, readyGrams, items, byId, ready]);
+
+  const perLabel = unit === "un"? "Custo por unidade pronta" : unit === "ml" || unit === "l" ? "Custo por litro pronto" : "Custo por kg pronto";
   const cost = useMemo(
     () => computeReceita({ readyWeightGrams: readyGrams, ingredients: items.flatMap((i) => (byId.has(i.ingredientId) ? [{ ingredient: byId.get(i.ingredientId)!, netQty: i.netQty }] : [])) }),
     [items, readyGrams, byId],
@@ -203,6 +213,11 @@ export function ReceitaEditor({ recipe, initialItems, ingredients, canWrite }: P
               <option value="un">un</option>
             </select>
           </div>
+          {yieldWarning ? (
+            <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-normal leading-snug text-foreground">
+              ⚠️ {yieldWarning}
+            </p>
+          ) : null}
         </div>
       </section>
 
