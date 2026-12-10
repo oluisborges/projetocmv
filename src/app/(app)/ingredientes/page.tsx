@@ -1,11 +1,7 @@
 import Link from "next/link";
-import { SubmitButton } from "@/components/submit-button";
 import { requireMember } from "@/lib/auth";
 import { loadArchivedRecipes, loadReceitas } from "@/lib/recipes-data";
 import { createClient } from "@/lib/supabase/server";
-import { deleteArchivedRecipe, restoreRecipe } from "../cardapio/actions";
-import { DeleteForeverButton } from "@/components/delete-forever-button";
-import { deleteArchivedIngredient, restoreIngredient } from "./actions";
 import { InsumosLists, type TypeFilter } from "./insumos-lists";
 import { NewSheet } from "./new-sheet";
 import type { IngredientRow } from "./price-list";
@@ -13,7 +9,7 @@ import type { IngredientRow } from "./price-list";
 export const metadata = { title: "Ingredientes" };
 
 /** Endereços antigos (?aba=receitas…) continuam abrindo no filtro certo. */
-const FILTERS: Record<string, TypeFilter> = { todos: "todos", insumos: "insumos", receitas: "receitas", embalagens: "embalagens" };
+const FILTERS: Record<string, TypeFilter> = { todos: "todos", insumos: "insumos", receitas: "receitas", embalagens: "embalagens", arquivados: "arquivados" };
 
 export default async function IngredientsPage(props: PageProps<"/ingredientes">) {
   const { orgId, canWrite } = await requireMember();
@@ -71,7 +67,7 @@ export default async function IngredientsPage(props: PageProps<"/ingredientes">)
         </div>
       ) : null}
 
-      {all.length === 0 && receitas.length === 0 ? (
+      {all.length === 0 && receitas.length === 0 && (archivedItems ?? []).length === 0 && archivedReceitas.length === 0 ? (
         <div className="flex flex-col gap-3 card p-5">
           <h2 className="text-lg font-bold">Comece pelo catálogo de insumos</h2>
           <p className="text-sm text-muted">
@@ -84,65 +80,15 @@ export default async function IngredientsPage(props: PageProps<"/ingredientes">)
           ) : null}
         </div>
       ) : (
-        <InsumosLists initialType={initialType} receitas={receitas} items={all} canWrite={canWrite} />
+        <InsumosLists
+          initialType={initialType}
+          receitas={receitas}
+          items={all}
+          canWrite={canWrite}
+          archivedItems={(archivedItems ?? []).map((a) => ({ id: a.id as string, name: a.name as string, kind: a.kind as string }))}
+          archivedReceitas={archivedReceitas.map((a) => ({ id: a.id, name: a.name }))}
+        />
       )}
-
-      {(archivedItems ?? []).length > 0 ? (
-        <details className="card px-4">
-          <summary className="flex h-12 cursor-pointer items-center text-sm font-semibold text-muted">Insumos e embalagens arquivados ({(archivedItems ?? []).length})</summary>
-          <ul className="divide-y divide-border">
-            {(archivedItems ?? []).map((a) => (
-              <li key={a.id as string} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0 truncate text-sm">
-                  {a.name as string}
-                  <span className="ml-2 text-xs text-muted">{a.kind === "embalagem" ? "embalagem" : "insumo"}</span>
-                </span>
-                {canWrite ? (
-                  <span className="flex shrink-0 items-center">
-                    <form action={restoreIngredient}>
-                      <input type="hidden" name="id" value={a.id as string} />
-                      <SubmitButton pendingLabel="Restaurando…" className="h-11 shrink-0 px-2 text-sm font-semibold text-primary">
-                        Restaurar
-                      </SubmitButton>
-                    </form>
-                    <DeleteForeverButton
-                      id={a.id as string}
-                      name={a.name as string}
-                      what={a.kind === "embalagem" ? "embalagem" : "insumo"}
-                      consequence="Some também o histórico de preços e a contagem de estoque dele."
-                      action={deleteArchivedIngredient}
-                    />
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-
-      {archivedReceitas.length > 0 ? (
-        <details className="card px-4">
-          <summary className="flex h-12 cursor-pointer items-center text-sm font-semibold text-muted">Receitas arquivadas ({archivedReceitas.length})</summary>
-          <ul className="divide-y divide-border">
-            {archivedReceitas.map((a) => (
-              <li key={a.id} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0 truncate text-sm">{a.name}</span>
-                {canWrite ? (
-                  <span className="flex shrink-0 items-center">
-                    <form action={restoreRecipe}>
-                      <input type="hidden" name="id" value={a.id} />
-                      <SubmitButton pendingLabel="Restaurando…" className="h-11 shrink-0 px-2 text-sm font-semibold text-primary">
-                        Restaurar
-                      </SubmitButton>
-                    </form>
-                    <DeleteForeverButton id={a.id} name={a.name} what="receita" consequence="Some também o modo de preparo, a foto e a contagem de estoque dela." action={deleteArchivedRecipe} />
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
     </>
   );
 }

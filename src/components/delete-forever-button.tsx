@@ -14,6 +14,7 @@ export function DeleteForeverButton({
   what,
   consequence,
   action,
+  variant = "text",
 }: {
   id: string;
   name: string;
@@ -22,6 +23,8 @@ export function DeleteForeverButton({
   /** O que some junto, em linguagem simples. */
   consequence: string;
   action: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** "text": só o texto vermelho (linha de lista). "block": botão grande com borda (cartão). */
+  variant?: "text" | "block";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -48,7 +51,7 @@ export function DeleteForeverButton({
 
   return (
     <>
-      <button type="button" onClick={open} aria-label={`Excluir ${name} para sempre`} className="h-11 shrink-0 px-2 text-sm font-semibold text-danger">
+      <button type="button" onClick={open} aria-label={`Excluir ${name} para sempre`} className={variant === "block" ? "h-11 w-full rounded-xl border border-danger/40 text-sm font-semibold text-danger" : "h-11 shrink-0 px-2 text-sm font-semibold text-danger"}>
         Excluir
       </button>
       <dialog

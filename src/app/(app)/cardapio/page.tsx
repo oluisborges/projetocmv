@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ExportFichas } from "./export-fichas";
 import { MarmitasTabs } from "@/components/marmitas-tabs";
-import { SubmitButton } from "@/components/submit-button";
+import { ArchivedRows } from "@/components/archived-rows";
 import { requireMember } from "@/lib/auth";
 import { formatBRL, formatNumber } from "@/lib/format";
 import { hasMenuConnection, loadMenuAveragePrices } from "@/lib/menu-data";
@@ -9,13 +9,14 @@ import { DEFAULT_SETTINGS, loadCurrentPrices, loadPricingContext } from "@/lib/p
 import { computeRecipe, recipeCostSettings, type CostItem } from "@/lib/recipe-cost";
 import { loadArchivedRecipes, loadIngredients, loadRecipes } from "@/lib/recipes-data";
 import { deleteArchivedRecipe, restoreRecipe } from "./actions";
-import { DeleteForeverButton } from "@/components/delete-forever-button";
 import { PricingList, type PricingRowData } from "./pricing-list";
 
 export const metadata = { title: "Cardápio" };
 
-export default async function RecipesPage() {
+export default async function RecipesPage(props: PageProps<"/cardapio">) {
   const { orgId, canWrite } = await requireMember();
+  const { arquivados } = await props.searchParams;
+  if (arquivados === "1") return <ArchivedView orgId={orgId} canWrite={canWrite} />;
   const ctx = await loadPricingContext(orgId, canWrite);
   const [ingredients, { recipes, items }, archived, prices] = await Promise.all([
     loadIngredients(),
@@ -93,34 +94,42 @@ export default async function RecipesPage() {
       {rows.length > 0 ? <ExportFichas fichas={recipes.map((r) => ({ id: r.id, name: r.name })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))} /> : null}
 
       {archived.length > 0 ? (
-        <details className="card px-4">
-          <summary className="flex h-12 cursor-pointer items-center text-sm font-semibold text-muted">Arquivadas ({archived.length})</summary>
-          <ul className="divide-y divide-border">
-            {archived.map((a) => (
-              <li key={a.id} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0 truncate text-sm">{a.name}</span>
-                {canWrite ? (
-                  <span className="flex shrink-0 items-center">
-                    <form action={restoreRecipe}>
-                      <input type="hidden" name="id" value={a.id} />
-                      <SubmitButton pendingLabel="Restaurando…" className="h-11 shrink-0 px-2 text-sm font-semibold text-primary">
-                        Restaurar
-                      </SubmitButton>
-                    </form>
-                    <DeleteForeverButton
-                      id={a.id}
-                      name={a.name}
-                      what="produto"
-                      consequence="Some também o histórico de vendas e de produção dele, a foto, o passo a passo e o lugar dele nos combos."
-                      action={deleteArchivedRecipe}
-                    />
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <Link href="/cardapio?arquivados=1" className="flex h-11 items-center justify-center rounded-full border border-dashed border-border text-sm font-semibold text-muted">
+          Arquivados ({archived.length})
+        </Link>
       ) : null}
+    </>
+  );
+}
+
+/** Produtos que foram tirados do cardápio: dá para restaurar ou excluir de vez. */
+async function ArchivedView({ orgId, canWrite }: { orgId: string; canWrite: boolean }) {
+  const [archived, connected] = await Promise.all([loadArchivedRecipes(), hasMenuConnection(orgId)]);
+  return (
+    <>
+      <section className="flex flex-col gap-1">
+        <h1 className="text-2xl font-extrabold tracking-tight">Cardápio</h1>
+        <p className="text-muted">Produtos arquivados: dá para restaurar, ou excluir de vez.</p>
+      </section>
+
+      <MarmitasTabs active="marmitas" showCombos connected={connected} />
+
+      <Link href="/cardapio" className="tap-area self-start text-sm font-semibold text-primary">
+        ← Voltar ao cardápio
+      </Link>
+
+      {archived.length === 0 ? (
+        <p className="card p-4 text-sm text-muted">Nenhum produto arquivado.</p>
+      ) : (
+        <ArchivedRows
+          items={archived.map((a) => ({ id: a.id, name: a.name }))}
+          what="produto"
+          consequence="Some também o histórico de vendas e de produção dele, a foto, o passo a passo e o lugar dele nos combos."
+          restore={restoreRecipe}
+          remove={deleteArchivedRecipe}
+          canWrite={canWrite}
+        />
+      )}
     </>
   );
 }

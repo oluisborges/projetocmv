@@ -372,9 +372,10 @@ export async function restoreRecipe(formData: FormData): Promise<void> {
   if (!canWrite || !id.success) return;
 
   const supabase = await createClient();
-  const { data: restored } = await supabase.from("recipes").update({ active: true }).eq("id", id.data).eq("org_id", orgId).select("kind").maybeSingle();
+  // Fica na lista de arquivados (o item sai de lá e volta para a lista dele), sem pular para a tela de edição.
+  await supabase.from("recipes").update({ active: true }).eq("id", id.data).eq("org_id", orgId);
   revalidatePath("/cardapio");
-  redirect(restored?.kind === "receita" ? `/ingredientes/receitas/${id.data}` : `/cardapio/${id.data}`);
+  revalidatePath("/ingredientes");
 }
 
 /** Exclui para sempre uma receita ou produto que já está arquivado (receita ainda usada por produto não sai). */

@@ -5,14 +5,18 @@ import { useMemo, useState } from "react";
 import { Hint } from "@/components/hint";
 import { daysSince, formatBRL, formatNumber, STALE_DAYS } from "@/lib/format";
 import type { ReceitaListItem } from "@/lib/recipes-data";
+import { ArchivedRows } from "@/components/archived-rows";
+import { deleteArchivedRecipe, restoreRecipe } from "../cardapio/actions";
+import { deleteArchivedIngredient, restoreIngredient } from "./actions";
 import { PriceRows, type IngredientRow } from "./price-list";
 
-export type TypeFilter = "todos" | "insumos" | "receitas" | "embalagens";
+export type TypeFilter = "todos" | "insumos" | "receitas" | "embalagens" | "arquivados";
+export type ArchivedIngredient = { id: string; name: string; kind: string };
 
 const norm = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const needsUpdate = (i: IngredientRow) => i.purchase_price <= 0 || daysSince(i.price_updated_at) > STALE_DAYS;
 
-const CHIPS: { key: TypeFilter; label: string }[] = [
+const CHIPS: { key: Exclude<TypeFilter, "arquivados">; label: string }[] = [
   { key: "todos", label: "Todos" },
   { key: "insumos", label: "Comida" },
   { key: "receitas", label: "Receitas" },
@@ -52,13 +56,28 @@ const EMPTY: Record<TypeFilter, string> = {
   insumos: "Nenhuma comida encontrada.",
   receitas: "Nenhuma receita encontrada.",
   embalagens: "Nenhuma embalagem encontrada.",
+  arquivados: "Nada arquivado por aqui.",
 };
 
 /**
  * A lista de Ingredientes: uma busca e chips deslizantes (Todos, Insumos, Receitas, Embalagens, Precisa atualizar).
  * As categorias só aparecem quando a pessoa toca na busca. Em "Todos" as seções vêm separadas, com título e contagem.
  */
-export function InsumosLists({ initialType, receitas, items, canWrite }: { initialType: TypeFilter; receitas: ReceitaListItem[]; items: IngredientRow[]; canWrite: boolean }) {
+export function InsumosLists({
+  initialType,
+  receitas,
+  items,
+  canWrite,
+  archivedItems = [],
+  archivedReceitas = [],
+}: {
+  initialType: TypeFilter;
+  receitas: ReceitaListItem[];
+  items: IngredientRow[];
+  canWrite: boolean;
+  archivedItems?: ArchivedIngredient[];
+  archivedReceitas?: { id: string; name: string }[];
+}) {
   const [type, setType] = useState<TypeFilter>(initialType);
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -72,7 +91,8 @@ export function InsumosLists({ initialType, receitas, items, canWrite }: { initi
   const insumos = useMemo(() => items.filter((i) => i.kind !== "embalagem"), [items]);
   const packs = useMemo(() => items.filter((i) => i.kind === "embalagem"), [items]);
   const pendingCount = items.filter(needsUpdate).length;
-  const counts: Record<TypeFilter, number> = { todos: receitas.length + items.length, insumos: insumos.length, receitas: receitas.length, embalagens: packs.length };
+  const archivedTotal = archivedItems.length + archivedReceitas.length;
+  const counts: Record<Exclude<TypeFilter, "arquivados">, number> = { todos: receitas.length + items.length, insumos: insumos.length, receitas: receitas.length, embalagens: packs.length };
   const categories = useMemo(() => [...new Set([...(showInsumos ? insumos : []), ...(showPacks ? packs : [])].map((i) => i.category).filter((c): c is string => Boolean(c)))].sort(), [insumos, packs, showInsumos, showPacks]);
 
   const q = norm(query);
@@ -83,6 +103,10 @@ export function InsumosLists({ initialType, receitas, items, canWrite }: { initi
   const insumosShown = showInsumos ? insumos.filter(pass) : [];
   const packsShown = showPacks ? packs.filter(pass) : [];
   const total = receitasShown.length + insumosShown.length + packsShown.length;
+  const showArchived = type === "arquivados";
+  const archReceitas = archivedReceitas.filter((r) => match(r.name));
+  const archInsumos = archivedItems.filter((i) => i.kind !== "embalagem" && match(i.name));
+  const archPacks = archivedItems.filter((i) => i.kind === "embalagem" && match(i.name));
 
   const chip = (on: boolean) => `h-11 shrink-0 rounded-full border px-4 text-sm font-semibold ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-foreground"}`;
   const catChip = (on: boolean) => `h-9 shrink-0 rounded-full border px-3 text-xs font-semibold ${on ? "border-primary bg-tint text-primary" : "border-border bg-surface text-muted"}`;
@@ -127,12 +151,46 @@ export function InsumosLists({ initialType, receitas, items, canWrite }: { initi
             {c.label} ({counts[c.key]})
           </button>
         ))}
+        {archivedTotal > 0 || showArchived ? (
+          <button type="button" aria-pressed={showArchived} onClick={() => setType(showArchived ? "todos" : "arquivados")} className={`${chip(showArchived)} ${showArchived ? "" : "border-dashed text-muted"}`}>
+            Arquivados ({archivedTotal})
+          </button>
+        ) : null}
         <button type="button" aria-pressed={onlyPending} onClick={() => setOnlyPending((v) => !v)} className={`${chip(onlyPending)} ${onlyPending ? "" : "border-warning/60 text-warning"}`}>
           Precisa atualizar ({pendingCount})
         </button>
       </div>
 
-      {total === 0 ? (
+      {showArchived ? (
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-muted">Itens que você tirou da lista. Dá para restaurar, ou excluir de vez.</p>
+          {archReceitas.length + archInsumos.length + archPacks.length === 0 ? <p className="card p-4 text-sm text-muted">{query ? "Nada encontrado." : EMPTY.arquivados}</p> : null}
+          {archReceitas.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
+                Receitas <span className="font-normal">({archReceitas.length})</span>
+              </h2>
+              <ArchivedRows items={archReceitas} what="receita" consequence="Some também o modo de preparo, a foto e a contagem de estoque dela." restore={restoreRecipe} remove={deleteArchivedRecipe} canWrite={canWrite} />
+            </div>
+          ) : null}
+          {archInsumos.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
+                Comida <span className="font-normal">({archInsumos.length})</span>
+              </h2>
+              <ArchivedRows items={archInsumos} what="insumo" consequence="Some também o histórico de preços e a contagem de estoque dele." restore={restoreIngredient} remove={deleteArchivedIngredient} canWrite={canWrite} />
+            </div>
+          ) : null}
+          {archPacks.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
+                Embalagens <span className="font-normal">({archPacks.length})</span>
+              </h2>
+              <ArchivedRows items={archPacks} what="embalagem" consequence="Some também o histórico de preços e a contagem de estoque dela." restore={restoreIngredient} remove={deleteArchivedIngredient} canWrite={canWrite} />
+            </div>
+          ) : null}
+        </div>
+      ) : total === 0 ? (
         <p className="card p-4 text-sm text-muted">{EMPTY[type]}</p>
       ) : (
         <>
