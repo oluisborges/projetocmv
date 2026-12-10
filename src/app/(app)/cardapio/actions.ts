@@ -377,6 +377,37 @@ export async function restoreRecipe(formData: FormData): Promise<void> {
   redirect(restored?.kind === "receita" ? `/ingredientes/receitas/${id.data}` : `/cardapio/${id.data}`);
 }
 
+/** Exclui para sempre uma receita ou produto que já está arquivado (receita ainda usada por produto não sai). */
+export async function deleteArchivedRecipe(id: string): Promise<Result> {
+  const { orgId, canWrite } = await requireMember();
+  if (!canWrite) return { ok: false, error: NO_PERMISSION };
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return { ok: false, error: "Ficha inválida." };
+
+  const supabase = await createClient();
+  const { data: recipe } = await supabase.from("recipes").select("id, kind, active").eq("id", parsed.data).eq("org_id", orgId).maybeSingle();
+  if (!recipe) return { ok: false, error: "Essa ficha não foi encontrada (talvez já tenha sido excluída)." };
+  if (recipe.active) return { ok: false, error: "Só dá para excluir o que está arquivado. Arquive primeiro." };
+
+  if (recipe.kind === "receita") {
+    const { data: used } = await supabase.from("recipe_items").select("recipe_id").eq("org_id", orgId).eq("receita_id", parsed.data);
+    const ids = [...new Set((used ?? []).map((u) => u.recipe_id as string))];
+    if (ids.length > 0) {
+      const { data: users } = await supabase.from("recipes").select("name").eq("org_id", orgId).in("id", ids).order("name");
+      const names = (users ?? []).map((r) => r.name as string);
+      const shown = names.length > 5 ? `${names.slice(0, 5).join(", ")} e mais ${names.length - 5}` : names.join(", ");
+      return { ok: false, error: `Ainda é usada em ${names.length === 1 ? "uma ficha" : `${names.length} fichas`}: ${shown}. Tire a receita de lá primeiro, ou deixe arquivada.` };
+    }
+  }
+
+  const { error } = await supabase.from("recipes").delete().eq("id", parsed.data).eq("org_id", orgId);
+  if (error) return { ok: false, error: error.code === "23503" ? "Ainda é usada em outra ficha. Tire de lá primeiro." : "Não foi possível excluir. Tente de novo." };
+
+  revalidatePath("/cardapio");
+  revalidatePath("/ingredientes");
+  return { ok: true };
+}
+
 /** Modo de preparo (receita) ou passo a passo da montagem (produto). Vazio apaga o texto. */
 export async function saveRecipeInstructions(recipeId: string, text: string): Promise<Result> {
   const { orgId, canWrite } = await requireMember();

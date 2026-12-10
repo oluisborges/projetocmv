@@ -268,6 +268,39 @@ export async function restoreIngredient(formData: FormData): Promise<void> {
   revalidatePath("/ingredientes");
 }
 
+/** Nomes das fichas (receitas e produtos, inclusive arquivadas) que ainda usam as linhas dadas. Máx. 5 para caber na mensagem. */
+async function usedByNames(rowIds: string[], supabase: Awaited<ReturnType<typeof createClient>>, orgId: string): Promise<string[]> {
+  if (rowIds.length === 0) return [];
+  const { data } = await supabase.from("recipes").select("name").eq("org_id", orgId).in("id", rowIds).order("name");
+  return (data ?? []).map((r) => r.name as string);
+}
+
+const listUsage =(names: string[]) => (names.length > 5 ? `${names.slice(0, 5).join(", ")} e mais ${names.length - 5}` : names.join(", "));
+
+/** Exclui para sempre um insumo/embalagem que já está arquivado e que nenhuma ficha usa mais. */
+export async function deleteArchivedIngredient(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { orgId, canWrite } = await requireMember();
+  if (!canWrite) return { ok: false, error: NO_PERMISSION };
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return { ok: false, error: "Item inválido." };
+
+  const supabase = await createClient();
+  const { data: ing } = await supabase.from("ingredients").select("id, archived_at").eq("id", parsed.data).eq("org_id", orgId).maybeSingle();
+  if (!ing) return { ok: false, error: "Esse item não foi encontrado (talvez já tenha sido excluído)." };
+  if (!ing.archived_at) return { ok: false, error: "Só dá para excluir o que está arquivado. Arquive primeiro." };
+
+  const { data: used } = await supabase.from("recipe_items").select("recipe_id").eq("org_id", orgId).eq("ingredient_id", parsed.data);
+  const names = await usedByNames([...new Set((used ?? []).map((u) => u.recipe_id as string))], supabase, orgId);
+  if (names.length > 0) return { ok: false, error: `Ainda está em ${names.length === 1 ? "uma ficha" : `${names.length} fichas`}: ${listUsage(names)}. Tire o item de lá primeiro, ou deixe arquivado.` };
+
+  const { error } = await supabase.from("ingredients").delete().eq("id", parsed.data).eq("org_id", orgId);
+  if (error) return { ok: false, error: error.code === "23503" ? "Ainda está em alguma ficha. Tire o item de lá primeiro." : "Não foi possível excluir. Tente de novo." };
+
+  recordSnapshot();
+  revalidatePath("/ingredientes");
+  return { ok: true };
+}
+
 export async function adjustPrices(_prev: FormState, formData: FormData): Promise<FormState> {
   const { orgId, canWrite } = await requireMember();
   if (!canWrite) return fail(NO_PERMISSION);

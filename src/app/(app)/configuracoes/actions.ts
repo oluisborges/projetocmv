@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getActiveOrg, requireUser } from "@/lib/auth";
+import { getActiveMembership, getActiveOrg, requireUser } from "@/lib/auth";
 import { clearLoginFailures, isLoginThrottled, keysForRequest, recordLoginFailure } from "@/lib/login-throttle";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -29,10 +29,10 @@ export async function saveProfileName(_prev: SettingsState, formData: FormData):
 
 /** O nome da marmitaria (aparece no cabeçalho e nos relatórios). Só o dono. */
 export async function saveCompanyName(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
-  const session = await requireUser();
+  await requireUser();
   const active = await getActiveOrg();
   if (active?.viewingAs) return { error: VIEW_AS };
-  const membership = session.memberships[0];
+  const membership = await getActiveMembership();
   if (!membership || membership.role !== "owner") return { error: "Só o dono da marmitaria pode mudar o nome da empresa." };
   const parsed = name.safeParse(String(formData.get("company") ?? ""));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Confira o nome." };

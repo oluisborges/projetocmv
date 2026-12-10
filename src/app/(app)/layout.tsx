@@ -8,6 +8,7 @@ import { pickAnnouncement } from "@/lib/announcements";
 import { AnnouncementModal } from "./announcement-modal";
 import { devLockApplies, menuLocksFrom, PRODUCAO_DEV_LOCK, type MenuLock } from "@/lib/menu-locks";
 import { NoticesBell } from "@/components/notices-bell";
+import { StoreSwitcher } from "@/components/store-switcher";
 import { getActiveOrg, requireUser } from "@/lib/auth";
 import { loadMenuAlerts } from "@/lib/menu/server/alerts";
 import { createClient } from "@/lib/supabase/server";
@@ -25,6 +26,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const session = await requireUser();
   const active = await getActiveOrg();
   const orgName = active?.orgName;
+  // Lojas da pessoa (quando tem mais de uma, o nome da loja no topo vira o botão de trocar).
+  const stores = session.memberships.map((m) => ({ id: m.org.id, name: m.org.name, role: m.role }));
   // Equipe Shogun (fora do "ver como"): cardápios que pararam de importar aparecem em qualquer tela.
   // O aviso é um extra: se falhar (chave de serviço ausente, banco lento), a tela continua funcionando.
   const locks = devLockApplies(session.isPlatformAdmin)
@@ -53,14 +56,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </form>
         </div>
       ) : null}
-      <header className={`sticky z-10 flex h-16 items-center justify-between gap-3 bg-brand-deep px-4 text-primary-foreground shadow-md ${active?.viewingAs ? "top-[2.75rem]" : "top-0"}`}>
+      <header className={`sticky z-20 flex h-16 items-center justify-between gap-3 bg-brand-deep px-4 text-primary-foreground shadow-md ${active?.viewingAs ? "top-[2.75rem]" : "top-0"}`}>
         <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" />
-        <Link href="/" className="flex min-w-0 flex-1 items-center gap-3">
-          <span className="flex min-w-0 flex-col gap-1 leading-none">
-            <Image src="/brand/logo-horizontal-escuro.svg" alt="Precificaí" width={635} height={128} priority className="h-6 w-auto shrink-0 self-start" />
-            {orgName ? <span title={orgName} className="hidden truncate text-xs font-medium text-white/80 min-[360px]:block">{orgName}</span> : null}
-          </span>
-        </Link>
+        <div className="flex min-w-0 flex-1 flex-col gap-1 leading-none">
+          <Link href="/" className="self-start">
+            <Image src="/brand/logo-horizontal-escuro.svg" alt="Precificaí" width={635} height={128} priority className="h-6 w-auto shrink-0" />
+          </Link>
+          {stores.length > 1 && active && !active.viewingAs ? (
+            <StoreSwitcher stores={stores} activeId={active.orgId} />
+          ) : orgName ? (
+            <span title={orgName} className="hidden truncate text-xs font-medium text-white/80 min-[360px]:block">
+              {orgName}
+            </span>
+          ) : null}
+        </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {active ? (
             <>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { MAX_STORES_PER_USER } from "@/lib/active-store";
 import { requireAdmin } from "@/lib/auth";
 import { slugify } from "@/lib/slug";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -95,6 +96,46 @@ export async function createOrganization(_prev: AdminState, formData: FormData):
 
   revalidatePath("/admin");
   return { ok: `${v.orgName} criada. O dono já pode entrar com ${v.ownerEmail}.` };
+}
+
+/**
+ * Outra loja (empresa) para um usuário que já existe: nasce uma organização nova, com a própria unidade, e o usuário vira o dono dela.
+ * Os dados são separados (insumos, fichas, vendas, estoque…); o usuário troca de loja a qualquer hora pelo nome da loja no topo do app.
+ */
+export async function createStoreForUser(_prev: AdminState, formData: FormData): Promise<AdminState> {
+  await requireAdmin();
+
+  const parsed = z.object({ userId: z.uuid(), orgName: text(80), unitName: text(80) }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+  const v = parsed.data;
+
+  const admin = createAdminClient();
+  const { data: profile } = await admin.from("profiles").select("id").eq("id", v.userId).maybeSingle();
+  if (!profile) return fail("Usuário não encontrado.");
+  const { count } = await admin.from("memberships").select("org_id", { count: "exact", head: true }).eq("user_id", v.userId);
+  if ((count ?? 0) >= MAX_STORES_PER_USER) return fail(`Esse usuário já tem ${MAX_STORES_PER_USER} lojas.`);
+
+  const baseSlug = slugify(v.orgName);
+  let org: { id: string } | null = null;
+  for (const slug of [baseSlug, `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`]) {
+    const { data, error } = await admin.from("organizations").insert({ name: v.orgName, slug }).select("id").single();
+    if (!error) {
+      org = data;
+      break;
+    }
+    if (error.code !== "23505") break; // só repete se o slug já existia
+  }
+  if (!org) return fail("Não foi possível criar a loja.");
+
+  const { error: memberError } = await admin.from("memberships").insert({ org_id: org.id, user_id: v.userId, role: "owner" });
+  const { error: unitError } = await admin.from("units").insert({ org_id: org.id, name: v.unitName });
+  if (memberError || unitError) {
+    await admin.from("organizations").delete().eq("id", org.id); // apaga em cascata o que foi criado
+    return fail("Não foi possível terminar o cadastro. Nada foi criado.");
+  }
+
+  revalidatePath("/admin");
+  return { ok: `${v.orgName} criada. O usuário agora escolhe entre as lojas dele pelo nome da loja no topo do app.` };
 }
 
 export async function addMember(_prev: AdminState, formData: FormData): Promise<AdminState> {
