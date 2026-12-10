@@ -3,8 +3,9 @@ import { SubmitButton } from "@/components/submit-button";
 import { requireMember } from "@/lib/auth";
 import { loadArchivedRecipes, loadReceitas } from "@/lib/recipes-data";
 import { createClient } from "@/lib/supabase/server";
-import { restoreRecipe } from "../cardapio/actions";
-import { restoreIngredient } from "./actions";
+import { deleteArchivedRecipe, restoreRecipe } from "../cardapio/actions";
+import { DeleteForeverButton } from "@/components/delete-forever-button";
+import { deleteArchivedIngredient, restoreIngredient } from "./actions";
 import { InsumosLists, type TypeFilter } from "./insumos-lists";
 import { NewSheet } from "./new-sheet";
 import type { IngredientRow } from "./price-list";
@@ -97,12 +98,21 @@ export default async function IngredientsPage(props: PageProps<"/ingredientes">)
                   <span className="ml-2 text-xs text-muted">{a.kind === "embalagem" ? "embalagem" : "insumo"}</span>
                 </span>
                 {canWrite ? (
-                  <form action={restoreIngredient}>
-                    <input type="hidden" name="id" value={a.id as string} />
-                    <SubmitButton pendingLabel="Restaurando…" className="h-11 shrink-0 px-2 text-sm font-semibold text-primary">
-                      Restaurar
-                    </SubmitButton>
-                  </form>
+                  <span className="flex shrink-0 items-center">
+                    <form action={restoreIngredient}>
+                      <input type="hidden" name="id" value={a.id as string} />
+                      <SubmitButton pendingLabel="Restaurando…" className="h-11 shrink-0 px-2 text-sm font-semibold text-primary">
+                        Restaurar
+                      </SubmitButton>
+                    </form>
+                    <DeleteForeverButton
+                      id={a.id as string}
+                      name={a.name as string}
+                      what={a.kind === "embalagem" ? "embalagem" : "insumo"}
+                      consequence="Some também o histórico de preços e a contagem de estoque dele."
+                      action={deleteArchivedIngredient}
+                    />
+                  </span>
                 ) : null}
               </li>
             ))}
@@ -118,12 +128,15 @@ export default async function IngredientsPage(props: PageProps<"/ingredientes">)
               <li key={a.id} className="flex items-center justify-between gap-3 py-3">
                 <span className="min-w-0 truncate text-sm">{a.name}</span>
                 {canWrite ? (
-                  <form action={restoreRecipe}>
-                    <input type="hidden" name="id" value={a.id} />
-                    <SubmitButton pendingLabel="Restaurando…" className="h-11 shrink-0 px-2 text-sm font-semibold text-primary">
-                      Restaurar
-                    </SubmitButton>
-                  </form>
+                  <span className="flex shrink-0 items-center">
+                    <form action={restoreRecipe}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <SubmitButton pendingLabel="Restaurando…" className="h-11 shrink-0 px-2 text-sm font-semibold text-primary">
+                        Restaurar
+                      </SubmitButton>
+                    </form>
+                    <DeleteForeverButton id={a.id} name={a.name} what="receita" consequence="Some também o modo de preparo, a foto e a contagem de estoque dela." action={deleteArchivedRecipe} />
+                  </span>
                 ) : null}
               </li>
             ))}

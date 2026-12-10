@@ -8,7 +8,8 @@ import { hasMenuConnection, loadMenuAveragePrices } from "@/lib/menu-data";
 import { DEFAULT_SETTINGS, loadCurrentPrices, loadPricingContext } from "@/lib/pricing-data";
 import { computeRecipe, recipeCostSettings, type CostItem } from "@/lib/recipe-cost";
 import { loadArchivedRecipes, loadIngredients, loadRecipes } from "@/lib/recipes-data";
-import { restoreRecipe } from "./actions";
+import { deleteArchivedRecipe, restoreRecipe } from "./actions";
+import { DeleteForeverButton } from "@/components/delete-forever-button";
 import { PricingList, type PricingRowData } from "./pricing-list";
 
 export const metadata = { title: "Cardápio" };
@@ -99,12 +100,21 @@ export default async function RecipesPage() {
               <li key={a.id} className="flex items-center justify-between gap-3 py-3">
                 <span className="min-w-0 truncate text-sm">{a.name}</span>
                 {canWrite ? (
-                  <form action={restoreRecipe}>
-                    <input type="hidden" name="id" value={a.id} />
-                    <SubmitButton pendingLabel="Restaurando…" className="h-11 shrink-0 px-2 text-sm font-semibold text-primary">
-                      Restaurar
-                    </SubmitButton>
-                  </form>
+                  <span className="flex shrink-0 items-center">
+                    <form action={restoreRecipe}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <SubmitButton pendingLabel="Restaurando…" className="h-11 shrink-0 px-2 text-sm font-semibold text-primary">
+                        Restaurar
+                      </SubmitButton>
+                    </form>
+                    <DeleteForeverButton
+                      id={a.id}
+                      name={a.name}
+                      what="produto"
+                      consequence="Some também o histórico de vendas e de produção dele, a foto, o passo a passo e o lugar dele nos combos."
+                      action={deleteArchivedRecipe}
+                    />
+                  </span>
                 ) : null}
               </li>
             ))}
